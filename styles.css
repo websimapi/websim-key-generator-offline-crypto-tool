@@ -366,6 +366,65 @@ textarea:focus {
     color: #ccc;
 }
 
+.key-info-section {
+    margin-bottom: 30px;
+}
+
+.key-info-card {
+    background: rgba(255, 255, 255, 0.05);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    border-radius: 15px;
+    padding: 25px;
+    backdrop-filter: blur(10px);
+    animation: fadeIn 0.3s ease-out;
+}
+
+@keyframes fadeIn {
+    from {
+        opacity: 0;
+        transform: translateY(20px);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+.key-info-card h3 {
+    color: #00d4ff;
+    font-size: 1.4rem;
+    margin-bottom: 15px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+.key-info-card h3::before {
+    content: "ℹ️";
+    font-size: 1.2rem;
+}
+
+.info-content p {
+    margin-bottom: 15px;
+    line-height: 1.6;
+    color: #e0e0e0;
+}
+
+.info-content ul {
+    margin: 10px 0 15px 20px;
+    color: #cccccc;
+}
+
+.info-content li {
+    margin-bottom: 8px;
+    line-height: 1.5;
+}
+
+.info-content strong {
+    color: #00d4ff;
+    font-weight: 600;
+}
+
 .download-section {
     display: flex;
     gap: 20px;
@@ -434,4 +493,3 @@ textarea:focus {
         justify-content: center;
     }
 }
-

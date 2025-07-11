@@ -55,6 +55,15 @@ class KeyGenerator {
         });
         document.querySelector(`[data-type="${type}"]`).classList.add('active');
 
+        // Show/hide key info cards
+        document.querySelectorAll('.key-info-card').forEach(card => {
+            card.style.display = 'none';
+        });
+        const infoCard = document.querySelector(`.${type}-info`);
+        if (infoCard) {
+            infoCard.style.display = 'block';
+        }
+
         // Show/hide relevant options
         document.querySelectorAll('.option-group').forEach(group => {
             group.style.display = 'none';
@@ -390,4 +399,3 @@ class KeyGenerator {
 document.addEventListener('DOMContentLoaded', () => {
     new KeyGenerator();
 });
-

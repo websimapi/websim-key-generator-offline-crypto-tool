@@ -51,6 +51,83 @@
                 </div>
             </div>
 
+            <div class="key-info-section" id="key-info-section">
+                <div class="key-info-card rsa-info">
+                    <h3>RSA Keys</h3>
+                    <div class="info-content">
+                        <p><strong>Best used for:</strong> Secure communication, digital signatures, and data encryption where compatibility is important.</p>
+                        <p><strong>How to use:</strong></p>
+                        <ul>
+                            <li>Use the <strong>public key</strong> to encrypt data or verify signatures</li>
+                            <li>Use the <strong>private key</strong> to decrypt data or create signatures</li>
+                            <li>Share the public key freely, but keep the private key secure</li>
+                            <li>2048-bit keys are standard; 4096-bit keys offer higher security</li>
+                        </ul>
+                        <p><strong>Common applications:</strong> SSL/TLS certificates, email encryption (PGP), secure file transfer</p>
+                    </div>
+                </div>
+                
+                <div class="key-info-card ecdsa-info" style="display: none;">
+                    <h3>ECDSA Keys</h3>
+                    <div class="info-content">
+                        <p><strong>Best used for:</strong> Digital signatures with smaller key sizes and better performance than RSA.</p>
+                        <p><strong>How to use:</strong></p>
+                        <ul>
+                            <li>Use the <strong>private key</strong> to sign documents, transactions, or data</li>
+                            <li>Use the <strong>public key</strong> to verify signatures</li>
+                            <li>P-256 curve is widely supported; P-384 offers higher security</li>
+                            <li>Not suitable for encryption - only for signatures</li>
+                        </ul>
+                        <p><strong>Common applications:</strong> Blockchain transactions, code signing, authentication tokens</p>
+                    </div>
+                </div>
+                
+                <div class="key-info-card ed25519-info" style="display: none;">
+                    <h3>Ed25519 Keys</h3>
+                    <div class="info-content">
+                        <p><strong>Best used for:</strong> High-performance digital signatures with excellent security and speed.</p>
+                        <p><strong>How to use:</strong></p>
+                        <ul>
+                            <li>Use the <strong>private key</strong> to create fast, secure signatures</li>
+                            <li>Use the <strong>public key</strong> to verify signatures quickly</li>
+                            <li>Fixed 256-bit key size with excellent security properties</li>
+                            <li>Resistant to side-channel attacks</li>
+                        </ul>
+                        <p><strong>Common applications:</strong> SSH keys, cryptocurrency wallets, secure messaging</p>
+                    </div>
+                </div>
+                
+                <div class="key-info-card aes-info" style="display: none;">
+                    <h3>AES Keys</h3>
+                    <div class="info-content">
+                        <p><strong>Best used for:</strong> Fast, symmetric encryption of large amounts of data.</p>
+                        <p><strong>How to use:</strong></p>
+                        <ul>
+                            <li>Use the <strong>same key</strong> for both encryption and decryption</li>
+                            <li>128-bit keys are fast and secure; 256-bit keys offer maximum security</li>
+                            <li>Always use with a proper mode (GCM recommended)</li>
+                            <li>Keep the key absolutely secret - anyone with it can decrypt your data</li>
+                        </ul>
+                        <p><strong>Common applications:</strong> File encryption, database encryption, VPN tunnels</p>
+                    </div>
+                </div>
+                
+                <div class="key-info-card password-info" style="display: none;">
+                    <h3>Secure Passwords</h3>
+                    <div class="info-content">
+                        <p><strong>Best used for:</strong> Account passwords, encryption passphrases, and secure authentication.</p>
+                        <p><strong>How to use:</strong></p>
+                        <ul>
+                            <li>Use different passwords for each account or service</li>
+                            <li>Store in a secure password manager</li>
+                            <li>Longer passwords with mixed characters are more secure</li>
+                            <li>Never share or write down passwords in plain text</li>
+                        </ul>
+                        <p><strong>Security tips:</strong> Enable 2FA when possible, use passphrases for high-security accounts</p>
+                    </div>
+                </div>
+            </div>
+
             <div class="options-panel">
                 <div class="option-group rsa-options">
                     <label>Key Size:</label>
@@ -154,4 +231,3 @@
 <script defer src="https://static.cloudflareinsights.com/beacon.min.js/v8c78df7c7c0f484497ecbca7046644da1771523124516" integrity="sha512-8DS7rgIrAmghBFwoOTujcf6D9rXvH8xm8JQ1Ja01h9QX8EzXldiszufYa4IFfKdLUKTTrnSFXLDkUEOTrZQ8Qg==" data-cf-beacon='{"version":"2024.11.0","token":"4c6229722a6346bc8eb5cb0e5eae5d41","server_timing":{"name":{"cfCacheStatus":true,"cfEdge":true,"cfExtPri":true,"cfL4":true,"cfOrigin":true,"cfSpeedBrain":true},"location_startswith":null}}' crossorigin="anonymous"></script>
 </body>
 </html>
-
