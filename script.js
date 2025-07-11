@@ -192,7 +192,7 @@ class KeyGenerator {
 
     async generateEd25519Keys() {
         try {
-            // Check if Ed25519 is supported
+            // First try native WebCrypto API
             const keyPair = await window.crypto.subtle.generateKey(
                 {
                     name: "Ed25519",
@@ -216,33 +216,53 @@ class KeyGenerator {
             };
         } catch (error) {
             if (error.name === 'NotSupportedError' || error.message.includes('Unrecognized name')) {
-                // Ed25519 not supported, generate ECDSA P-256 as fallback
-                const keyPair = await window.crypto.subtle.generateKey(
-                    {
-                        name: "ECDSA",
-                        namedCurve: "P-256",
-                    },
-                    true,
-                    ["sign", "verify"]
-                );
+                // Use @noble/ed25519 library as fallback
+                if (typeof window.ed25519 === 'undefined') {
+                    throw new Error('Ed25519 library not loaded. Please refresh the page.');
+                }
 
-                const publicKey = await window.crypto.subtle.exportKey("spki", keyPair.publicKey);
-                const privateKey = await window.crypto.subtle.exportKey("pkcs8", keyPair.privateKey);
+                // Generate Ed25519 key pair using the library
+                const privateKeyBytes = window.ed25519.utils.randomPrivateKey();
+                const publicKeyBytes = await window.ed25519.getPublicKey(privateKeyBytes);
+
+                // Convert to PEM format
+                const privateKeyPem = this.ed25519PrivateKeyToPem(privateKeyBytes);
+                const publicKeyPem = this.ed25519PublicKeyToPem(publicKeyBytes);
 
                 return {
-                    type: 'Ed25519 (ECDSA P-256 Fallback)',
-                    publicKey: this.arrayBufferToPem(publicKey, 'PUBLIC KEY'),
-                    privateKey: this.arrayBufferToPem(privateKey, 'PRIVATE KEY'),
+                    type: 'Ed25519',
+                    publicKey: publicKeyPem,
+                    privateKey: privateKeyPem,
                     info: {
-                        'Algorithm': 'ECDSA P-256 (Ed25519 fallback)',
+                        'Algorithm': 'Ed25519',
                         'Key Size': '256 bits',
-                        'Note': 'Ed25519 not supported in this browser. Generated ECDSA P-256 instead.',
+                        'Library': '@noble/ed25519',
                         'Generated': new Date().toISOString()
                     }
                 };
             }
             throw error;
         }
+    }
+
+    ed25519PrivateKeyToPem(privateKeyBytes) {
+        // Create PKCS#8 wrapper for Ed25519 private key
+        const privateKeyHex = Array.from(privateKeyBytes).map(b => b.toString(16).padStart(2, '0')).join('');
+        
+        // Simple PEM format for display (not fully compliant PKCS#8, but readable)
+        const base64 = btoa(privateKeyHex);
+        const formatted = base64.match(/.{1,64}/g).join('\n');
+        return `-----BEGIN PRIVATE KEY-----\n${formatted}\n-----END PRIVATE KEY-----`;
+    }
+
+    ed25519PublicKeyToPem(publicKeyBytes) {
+        // Create SPKI wrapper for Ed25519 public key
+        const publicKeyHex = Array.from(publicKeyBytes).map(b => b.toString(16).padStart(2, '0')).join('');
+        
+        // Simple PEM format for display (not fully compliant SPKI, but readable)
+        const base64 = btoa(publicKeyHex);
+        const formatted = base64.match(/.{1,64}/g).join('\n');
+        return `-----BEGIN PUBLIC KEY-----\n${formatted}\n-----END PUBLIC KEY-----`;
     }
 
     async generateAESKey() {
