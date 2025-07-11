@@ -458,6 +458,132 @@ textarea:focus {
     font-size: 0.9rem;
 }
 
+.sign-verify-section {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 30px;
+    margin-top: 20px;
+}
+
+.sign-section, .verify-section {
+    background: rgba(0, 0, 0, 0.2);
+    border-radius: 10px;
+    padding: 20px;
+}
+
+.sign-section h3, .verify-section h3 {
+    color: #00d4ff;
+    margin-bottom: 15px;
+    font-size: 1.2rem;
+}
+
+.sign-form, .verify-form {
+    display: flex;
+    flex-direction: column;
+    gap: 15px;
+}
+
+.sign-form label, .verify-form label {
+    font-weight: 600;
+    color: #ffffff;
+    margin-bottom: 5px;
+}
+
+.sign-form textarea, .verify-form textarea {
+    min-height: 80px;
+    font-size: 0.9rem;
+}
+
+.sign-btn, .verify-btn {
+    background: linear-gradient(135deg, #00d4ff, #5b73ff);
+    border: none;
+    border-radius: 8px;
+    padding: 12px 24px;
+    font-size: 1rem;
+    font-weight: 600;
+    color: #ffffff;
+    cursor: pointer;
+    transition: all 0.3s ease;
+}
+
+.sign-btn:hover, .verify-btn:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 8px 20px rgba(0, 212, 255, 0.3);
+}
+
+.sign-btn:disabled, .verify-btn:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+    transform: none;
+}
+
+.signature-output {
+    background: rgba(255, 255, 255, 0.05);
+    border-radius: 8px;
+    padding: 15px;
+    border: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.signature-output label {
+    color: #00d4ff;
+    font-weight: 600;
+    margin-bottom: 10px;
+    display: block;
+}
+
+.signature-output .copy-btn {
+    margin-top: 10px;
+    align-self: flex-start;
+}
+
+.verification-result {
+    background: rgba(255, 255, 255, 0.05);
+    border-radius: 8px;
+    padding: 15px;
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+.verification-result.valid {
+    background: rgba(0, 255, 136, 0.1);
+    border-color: rgba(0, 255, 136, 0.3);
+}
+
+.verification-result.invalid {
+    background: rgba(255, 59, 48, 0.1);
+    border-color: rgba(255, 59, 48, 0.3);
+}
+
+.result-indicator {
+    width: 20px;
+    height: 20px;
+    border-radius: 50%;
+    flex-shrink: 0;
+}
+
+.verification-result.valid .result-indicator {
+    background: #00ff88;
+}
+
+.verification-result.invalid .result-indicator {
+    background: #ff3b30;
+}
+
+.result-text {
+    font-weight: 600;
+    font-size: 1rem;
+}
+
+.verification-result.valid .result-text {
+    color: #00ff88;
+}
+
+.verification-result.invalid .result-text {
+    color: #ff3b30;
+}
+
 @media (max-width: 768px) {
     .container {
         padding: 15px;
@@ -491,5 +617,10 @@ textarea:focus {
     .result-tabs {
         flex-wrap: wrap;
         justify-content: center;
+    }
+    
+    .sign-verify-section {
+        grid-template-columns: 1fr;
+        gap: 20px;
     }
 }

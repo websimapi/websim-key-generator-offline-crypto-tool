@@ -1,6 +1,8 @@
 class KeyGenerator {
     constructor() {
         this.currentKeyType = 'rsa';
+        this.currentKeyPair = null; // Store the actual CryptoKey objects
+        this.currentKeyData = null; // Store additional key data
         this.initEventListeners();
         this.updatePasswordLength();
     }
@@ -38,6 +40,14 @@ class KeyGenerator {
         });
         document.getElementById('download-private').addEventListener('click', () => {
             this.downloadKey('private');
+        });
+
+        // Sign and verify buttons
+        document.getElementById('sign-btn').addEventListener('click', () => {
+            this.signData();
+        });
+        document.getElementById('verify-btn').addEventListener('click', () => {
+            this.verifySignature();
         });
 
         // Password length slider
@@ -138,14 +148,18 @@ class KeyGenerator {
         
         const keyPair = await window.crypto.subtle.generateKey(
             {
-                name: "RSA-OAEP",
+                name: "RSA-PSS",
                 modulusLength: keySize,
                 publicExponent: new Uint8Array([1, 0, 1]),
                 hash: "SHA-256",
             },
             true,
-            ["encrypt", "decrypt"]
+            ["sign", "verify"]
         );
+
+        // Store the key pair for signing
+        this.currentKeyPair = keyPair;
+        this.currentKeyData = null;
 
         const publicKey = await window.crypto.subtle.exportKey("spki", keyPair.publicKey);
         const privateKey = await window.crypto.subtle.exportKey("pkcs8", keyPair.privateKey);
@@ -155,7 +169,7 @@ class KeyGenerator {
             publicKey: this.arrayBufferToPem(publicKey, 'PUBLIC KEY'),
             privateKey: this.arrayBufferToPem(privateKey, 'PRIVATE KEY'),
             info: {
-                'Algorithm': 'RSA-OAEP',
+                'Algorithm': 'RSA-PSS',
                 'Key Size': `${keySize} bits`,
                 'Hash': 'SHA-256',
                 'Generated': new Date().toISOString()
@@ -174,6 +188,10 @@ class KeyGenerator {
             true,
             ["sign", "verify"]
         );
+
+        // Store the key pair for signing
+        this.currentKeyPair = keyPair;
+        this.currentKeyData = null;
 
         const publicKey = await window.crypto.subtle.exportKey("spki", keyPair.publicKey);
         const privateKey = await window.crypto.subtle.exportKey("pkcs8", keyPair.privateKey);
@@ -201,6 +219,10 @@ class KeyGenerator {
                 ["sign", "verify"]
             );
 
+            // Store the key pair for signing
+            this.currentKeyPair = keyPair;
+            this.currentKeyData = null;
+
             const publicKey = await window.crypto.subtle.exportKey("spki", keyPair.publicKey);
             const privateKey = await window.crypto.subtle.exportKey("pkcs8", keyPair.privateKey);
 
@@ -224,6 +246,13 @@ class KeyGenerator {
                 // Generate Ed25519 key pair using the library
                 const privateKeyBytes = window.ed25519.utils.randomPrivateKey();
                 const publicKeyBytes = await window.ed25519.getPublicKey(privateKeyBytes);
+
+                // Store the raw key bytes for signing
+                this.currentKeyPair = null;
+                this.currentKeyData = {
+                    privateKey: privateKeyBytes,
+                    publicKey: publicKeyBytes
+                };
 
                 // Convert to PEM format
                 const privateKeyPem = this.ed25519PrivateKeyToPem(privateKeyBytes);
@@ -277,6 +306,10 @@ class KeyGenerator {
             ["encrypt", "decrypt"]
         );
 
+        // Clear signing keys since AES doesn't support signing
+        this.currentKeyPair = null;
+        this.currentKeyData = null;
+
         const rawKey = await window.crypto.subtle.exportKey("raw", key);
         const base64Key = btoa(String.fromCharCode(...new Uint8Array(rawKey)));
         const hexKey = Array.from(new Uint8Array(rawKey))
@@ -324,6 +357,10 @@ class KeyGenerator {
         // Calculate entropy
         const entropy = Math.log2(charset.length) * length;
 
+        // Clear signing keys since passwords don't support signing
+        this.currentKeyPair = null;
+        this.currentKeyData = null;
+
         return {
             type: 'Password',
             publicKey: password,
@@ -365,18 +402,37 @@ class KeyGenerator {
             ).join('')}
         `;
 
-        // Update tab labels for password/AES
+        // Update tab labels and visibility
         const tabs = document.querySelectorAll('.tab-btn');
+        const signTab = document.querySelector('[data-tab="sign"]');
+        
         if (result.type === 'Password') {
             tabs[0].textContent = 'Password';
             tabs[1].textContent = 'Security Notes';
+            signTab.style.display = 'none';
         } else if (result.type === 'AES') {
             tabs[0].textContent = 'AES Key';
             tabs[1].textContent = 'Usage Notes';
+            signTab.style.display = 'none';
         } else {
             tabs[0].textContent = 'Public Key';
             tabs[1].textContent = 'Private Key';
+            signTab.style.display = 'block';
         }
+
+        // Enable/disable sign and verify buttons
+        const signBtn = document.getElementById('sign-btn');
+        const verifyBtn = document.getElementById('verify-btn');
+        const canSign = ['RSA', 'ECDSA', 'Ed25519'].includes(result.type);
+        signBtn.disabled = !canSign;
+        verifyBtn.disabled = !canSign;
+
+        // Clear previous signing results
+        document.getElementById('data-to-sign').value = '';
+        document.getElementById('data-to-verify').value = '';
+        document.getElementById('signature-to-verify').value = '';
+        document.getElementById('signature-output').style.display = 'none';
+        document.getElementById('verification-result').style.display = 'none';
     }
 
     switchTab(tabName) {
@@ -443,6 +499,175 @@ class KeyGenerator {
         a.download = filename;
         a.click();
         URL.revokeObjectURL(url);
+    }
+
+    async signData() {
+        const dataToSign = document.getElementById('data-to-sign').value.trim();
+        if (!dataToSign) {
+            alert('Please enter data to sign');
+            return;
+        }
+
+        const signBtn = document.getElementById('sign-btn');
+        const originalText = signBtn.textContent;
+        signBtn.textContent = 'Signing...';
+        signBtn.disabled = true;
+
+        try {
+            let signature;
+            const encoder = new TextEncoder();
+            const data = encoder.encode(dataToSign);
+
+            if (this.currentKeyType === 'rsa') {
+                signature = await window.crypto.subtle.sign(
+                    {
+                        name: "RSA-PSS",
+                        saltLength: 32,
+                    },
+                    this.currentKeyPair.privateKey,
+                    data
+                );
+            } else if (this.currentKeyType === 'ecdsa') {
+                signature = await window.crypto.subtle.sign(
+                    {
+                        name: "ECDSA",
+                        hash: {name: "SHA-256"},
+                    },
+                    this.currentKeyPair.privateKey,
+                    data
+                );
+            } else if (this.currentKeyType === 'ed25519') {
+                if (this.currentKeyPair) {
+                    // Native WebCrypto Ed25519
+                    signature = await window.crypto.subtle.sign(
+                        "Ed25519",
+                        this.currentKeyPair.privateKey,
+                        data
+                    );
+                } else {
+                    // noble-ed25519 library
+                    signature = await window.ed25519.sign(data, this.currentKeyData.privateKey);
+                }
+            }
+
+            // Convert signature to base64 for display
+            const signatureBase64 = btoa(String.fromCharCode(...new Uint8Array(signature)));
+            const signatureHex = Array.from(new Uint8Array(signature))
+                .map(b => b.toString(16).padStart(2, '0'))
+                .join('');
+
+            document.getElementById('signature-result').value = 
+                `Base64: ${signatureBase64}\n\nHex: ${signatureHex}`;
+            document.getElementById('signature-output').style.display = 'block';
+
+        } catch (error) {
+            console.error('Signing failed:', error);
+            alert('Signing failed: ' + error.message);
+        } finally {
+            signBtn.textContent = originalText;
+            signBtn.disabled = false;
+        }
+    }
+
+    async verifySignature() {
+        const dataToVerify = document.getElementById('data-to-verify').value.trim();
+        const signatureToVerify = document.getElementById('signature-to-verify').value.trim();
+        
+        if (!dataToVerify || !signatureToVerify) {
+            alert('Please enter both data and signature to verify');
+            return;
+        }
+
+        const verifyBtn = document.getElementById('verify-btn');
+        const originalText = verifyBtn.textContent;
+        verifyBtn.textContent = 'Verifying...';
+        verifyBtn.disabled = true;
+
+        try {
+            const encoder = new TextEncoder();
+            const data = encoder.encode(dataToVerify);
+
+            // Parse signature (try base64 first, then hex)
+            let signature;
+            try {
+                if (signatureToVerify.startsWith('Base64: ')) {
+                    const base64Sig = signatureToVerify.replace('Base64: ', '').split('\n')[0];
+                    signature = Uint8Array.from(atob(base64Sig), c => c.charCodeAt(0));
+                } else if (signatureToVerify.startsWith('Hex: ')) {
+                    const hexSig = signatureToVerify.replace('Hex: ', '').split('\n')[0];
+                    signature = new Uint8Array(hexSig.match(/.{1,2}/g).map(byte => parseInt(byte, 16)));
+                } else {
+                    // Try to parse as base64
+                    signature = Uint8Array.from(atob(signatureToVerify), c => c.charCodeAt(0));
+                }
+            } catch {
+                // Try to parse as hex
+                signature = new Uint8Array(signatureToVerify.match(/.{1,2}/g).map(byte => parseInt(byte, 16)));
+            }
+
+            let isValid = false;
+
+            if (this.currentKeyType === 'rsa') {
+                isValid = await window.crypto.subtle.verify(
+                    {
+                        name: "RSA-PSS",
+                        saltLength: 32,
+                    },
+                    this.currentKeyPair.publicKey,
+                    signature,
+                    data
+                );
+            } else if (this.currentKeyType === 'ecdsa') {
+                isValid = await window.crypto.subtle.verify(
+                    {
+                        name: "ECDSA",
+                        hash: {name: "SHA-256"},
+                    },
+                    this.currentKeyPair.publicKey,
+                    signature,
+                    data
+                );
+            } else if (this.currentKeyType === 'ed25519') {
+                if (this.currentKeyPair) {
+                    // Native WebCrypto Ed25519
+                    isValid = await window.crypto.subtle.verify(
+                        "Ed25519",
+                        this.currentKeyPair.publicKey,
+                        signature,
+                        data
+                    );
+                } else {
+                    // noble-ed25519 library
+                    isValid = await window.ed25519.verify(signature, data, this.currentKeyData.publicKey);
+                }
+            }
+
+            // Display verification result
+            const resultDiv = document.getElementById('verification-result');
+            const resultText = resultDiv.querySelector('.result-text');
+            
+            resultDiv.className = 'verification-result';
+            if (isValid) {
+                resultDiv.classList.add('valid');
+                resultText.textContent = 'Signature is VALID';
+            } else {
+                resultDiv.classList.add('invalid');
+                resultText.textContent = 'Signature is INVALID';
+            }
+            
+            resultDiv.style.display = 'flex';
+
+        } catch (error) {
+            console.error('Verification failed:', error);
+            const resultDiv = document.getElementById('verification-result');
+            const resultText = resultDiv.querySelector('.result-text');
+            resultDiv.className = 'verification-result invalid';
+            resultText.textContent = 'Verification failed: ' + error.message;
+            resultDiv.style.display = 'flex';
+        } finally {
+            verifyBtn.textContent = originalText;
+            verifyBtn.disabled = false;
+        }
     }
 }
 

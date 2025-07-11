@@ -174,6 +174,7 @@
                 <div class="result-tabs">
                     <button class="tab-btn active" data-tab="public">Public Key</button>
                     <button class="tab-btn" data-tab="private">Private Key</button>
+                    <button class="tab-btn" data-tab="sign">Sign & Verify</button>
                     <button class="tab-btn" data-tab="info">Key Info</button>
                 </div>
                 
@@ -199,6 +200,41 @@
                                 </button>
                             </div>
                             <textarea id="private-key" readonly></textarea>
+                        </div>
+                    </div>
+                    
+                    <div class="tab-content" id="sign-tab">
+                        <div class="sign-verify-section">
+                            <div class="sign-section">
+                                <h3>Sign Data</h3>
+                                <div class="sign-form">
+                                    <label for="data-to-sign">Data to Sign:</label>
+                                    <textarea id="data-to-sign" placeholder="Enter the data you want to sign..." rows="4"></textarea>
+                                    <button class="sign-btn" id="sign-btn">Sign Data</button>
+                                    <div class="signature-output" id="signature-output" style="display: none;">
+                                        <label>Signature:</label>
+                                        <textarea id="signature-result" readonly rows="6"></textarea>
+                                        <button class="copy-btn" data-target="signature-result">
+                                            <span>📋</span>
+                                        </button>
+                                    </div>
+                                </div>
+                            </div>
+                            
+                            <div class="verify-section">
+                                <h3>Verify Signature</h3>
+                                <div class="verify-form">
+                                    <label for="data-to-verify">Original Data:</label>
+                                    <textarea id="data-to-verify" placeholder="Enter the original data..." rows="4"></textarea>
+                                    <label for="signature-to-verify">Signature:</label>
+                                    <textarea id="signature-to-verify" placeholder="Enter the signature to verify..." rows="4"></textarea>
+                                    <button class="verify-btn" id="verify-btn">Verify Signature</button>
+                                    <div class="verification-result" id="verification-result" style="display: none;">
+                                        <div class="result-indicator"></div>
+                                        <span class="result-text"></span>
+                                    </div>
+                                </div>
+                            </div>
                         </div>
                     </div>
                     
