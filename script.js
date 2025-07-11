@@ -191,27 +191,58 @@ class KeyGenerator {
     }
 
     async generateEd25519Keys() {
-        const keyPair = await window.crypto.subtle.generateKey(
-            {
-                name: "Ed25519",
-            },
-            true,
-            ["sign", "verify"]
-        );
+        try {
+            // Check if Ed25519 is supported
+            const keyPair = await window.crypto.subtle.generateKey(
+                {
+                    name: "Ed25519",
+                },
+                true,
+                ["sign", "verify"]
+            );
 
-        const publicKey = await window.crypto.subtle.exportKey("spki", keyPair.publicKey);
-        const privateKey = await window.crypto.subtle.exportKey("pkcs8", keyPair.privateKey);
+            const publicKey = await window.crypto.subtle.exportKey("spki", keyPair.publicKey);
+            const privateKey = await window.crypto.subtle.exportKey("pkcs8", keyPair.privateKey);
 
-        return {
-            type: 'Ed25519',
-            publicKey: this.arrayBufferToPem(publicKey, 'PUBLIC KEY'),
-            privateKey: this.arrayBufferToPem(privateKey, 'PRIVATE KEY'),
-            info: {
-                'Algorithm': 'Ed25519',
-                'Key Size': '256 bits',
-                'Generated': new Date().toISOString()
+            return {
+                type: 'Ed25519',
+                publicKey: this.arrayBufferToPem(publicKey, 'PUBLIC KEY'),
+                privateKey: this.arrayBufferToPem(privateKey, 'PRIVATE KEY'),
+                info: {
+                    'Algorithm': 'Ed25519',
+                    'Key Size': '256 bits',
+                    'Generated': new Date().toISOString()
+                }
+            };
+        } catch (error) {
+            if (error.name === 'NotSupportedError' || error.message.includes('Unrecognized name')) {
+                // Ed25519 not supported, generate ECDSA P-256 as fallback
+                const keyPair = await window.crypto.subtle.generateKey(
+                    {
+                        name: "ECDSA",
+                        namedCurve: "P-256",
+                    },
+                    true,
+                    ["sign", "verify"]
+                );
+
+                const publicKey = await window.crypto.subtle.exportKey("spki", keyPair.publicKey);
+                const privateKey = await window.crypto.subtle.exportKey("pkcs8", keyPair.privateKey);
+
+                return {
+                    type: 'Ed25519 (ECDSA P-256 Fallback)',
+                    publicKey: this.arrayBufferToPem(publicKey, 'PUBLIC KEY'),
+                    privateKey: this.arrayBufferToPem(privateKey, 'PRIVATE KEY'),
+                    info: {
+                        'Algorithm': 'ECDSA P-256 (Ed25519 fallback)',
+                        'Key Size': '256 bits',
+                        'Note': 'Ed25519 not supported in this browser. Generated ECDSA P-256 instead.',
+                        'Generated': new Date().toISOString()
+                    }
+                };
             }
-        };
+            throw error;
+        }
     }
 
     async generateAESKey() {
