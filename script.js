@@ -3,6 +3,7 @@ class KeyGenerator {
         this.currentKeyType = 'rsa';
         this.currentKeyPair = null; // Store the actual CryptoKey objects
         this.currentKeyData = null; // Store additional key data
+        this.currentSignature = null; // Store the last signature for Ed25519
         this.initEventListeners();
         this.updatePasswordLength();
     }
@@ -433,6 +434,7 @@ class KeyGenerator {
         document.getElementById('signature-to-verify').value = '';
         document.getElementById('signature-output').style.display = 'none';
         document.getElementById('verification-result').style.display = 'none';
+        this.currentSignature = null; // Clear any stored signature
     }
 
     switchTab(tabName) {
@@ -547,6 +549,8 @@ class KeyGenerator {
                 } else {
                     // noble-ed25519 library
                     signature = await window.ed25519.sign(data, this.currentKeyData.privateKey);
+                    // Store the raw signature for verification
+                    this.currentSignature = signature;
                 }
             }
 
@@ -598,11 +602,15 @@ class KeyGenerator {
                     signature = new Uint8Array(hexSig.match(/.{1,2}/g).map(byte => parseInt(byte, 16)));
                 } else {
                     // Try to parse as base64
-                    signature = Uint8Array.from(atob(signatureToVerify), c => c.charCodeAt(0));
+                    try {
+                        signature = Uint8Array.from(atob(signatureToVerify), c => c.charCodeAt(0));
+                    } catch {
+                        // Try to parse as hex
+                        signature = new Uint8Array(signatureToVerify.match(/.{1,2}/g).map(byte => parseInt(byte, 16)));
+                    }
                 }
             } catch {
-                // Try to parse as hex
-                signature = new Uint8Array(signatureToVerify.match(/.{1,2}/g).map(byte => parseInt(byte, 16)));
+                throw new Error('Invalid signature format');
             }
 
             let isValid = false;
@@ -637,8 +645,17 @@ class KeyGenerator {
                         data
                     );
                 } else {
-                    // noble-ed25519 library
-                    isValid = await window.ed25519.verify(signature, data, this.currentKeyData.publicKey);
+                    // noble-ed25519 library - signature should be the raw bytes
+                    try {
+                        isValid = await window.ed25519.verify(signature, data, this.currentKeyData.publicKey);
+                    } catch (error) {
+                        // If verification fails with the parsed signature, try the raw signature if available
+                        if (this.currentSignature && Array.from(signature).join(',') === Array.from(this.currentSignature).join(',')) {
+                            isValid = await window.ed25519.verify(this.currentSignature, data, this.currentKeyData.publicKey);
+                        } else {
+                            throw error;
+                        }
+                    }
                 }
             }
 
