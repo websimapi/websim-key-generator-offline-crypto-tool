@@ -216,14 +216,14 @@ class KeyGenerator {
             };
         } catch (error) {
             if (error.name === 'NotSupportedError' || error.message.includes('Unrecognized name')) {
-                // Use @noble/ed25519 library as fallback
+                // Use noble-ed25519 library as fallback
                 if (typeof window.ed25519 === 'undefined') {
                     throw new Error('Ed25519 library not loaded. Please refresh the page.');
                 }
 
-                // Generate Ed25519 key pair using the library
+                // Generate Ed25519 key pair using the library (v1.2.6 API)
                 const privateKeyBytes = window.ed25519.utils.randomPrivateKey();
-                const publicKeyBytes = await window.ed25519.getPublicKey(privateKeyBytes);
+                const publicKeyBytes = window.ed25519.getPublicKey(privateKeyBytes);
 
                 // Convert to PEM format
                 const privateKeyPem = this.ed25519PrivateKeyToPem(privateKeyBytes);
@@ -236,7 +236,7 @@ class KeyGenerator {
                     info: {
                         'Algorithm': 'Ed25519',
                         'Key Size': '256 bits',
-                        'Library': '@noble/ed25519',
+                        'Library': 'noble-ed25519 v1.2.6',
                         'Generated': new Date().toISOString()
                     }
                 };
