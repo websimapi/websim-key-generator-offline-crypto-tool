@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Key Generator - Offline Crypto Tool</title>
+    <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+    <div class="container">
+        <header class="header">
+            <div class="logo">
+                <div class="key-icon">🔐</div>
+                <h1>KeyGen Pro</h1>
+            </div>
+            <div class="status-indicator">
+                <span class="status-dot"></span>
+                <span>Offline Ready</span>
+            </div>
+        </header>
+
+        <main class="main-content">
+            <div class="key-selector">
+                <h2>Select Key Type</h2>
+                <div class="key-types">
+                    <button class="key-type-btn active" data-type="rsa">
+                        <div class="key-icon">🔑</div>
+                        <span>RSA Keys</span>
+                        <small>2048/4096 bit</small>
+                    </button>
+                    <button class="key-type-btn" data-type="ecdsa">
+                        <div class="key-icon">🌀</div>
+                        <span>ECDSA Keys</span>
+                        <small>P-256/P-384</small>
+                    </button>
+                    <button class="key-type-btn" data-type="ed25519">
+                        <div class="key-icon">⚡</div>
+                        <span>Ed25519</span>
+                        <small>Fast & Secure</small>
+                    </button>
+                    <button class="key-type-btn" data-type="aes">
+                        <div class="key-icon">🛡️</div>
+                        <span>AES Keys</span>
+                        <small>128/256 bit</small>
+                    </button>
+                    <button class="key-type-btn" data-type="password">
+                        <div class="key-icon">🎲</div>
+                        <span>Passwords</span>
+                        <small>Secure Random</small>
+                    </button>
+                </div>
+            </div>
+
+            <div class="options-panel">
+                <div class="option-group rsa-options">
+                    <label>Key Size:</label>
+                    <select id="rsa-size">
+                        <option value="2048">2048 bits</option>
+                        <option value="4096">4096 bits</option>
+                    </select>
+                </div>
+                <div class="option-group ecdsa-options" style="display: none;">
+                    <label>Curve:</label>
+                    <select id="ecdsa-curve">
+                        <option value="P-256">P-256</option>
+                        <option value="P-384">P-384</option>
+                    </select>
+                </div>
+                <div class="option-group aes-options" style="display: none;">
+                    <label>Key Size:</label>
+                    <select id="aes-size">
+                        <option value="128">128 bits</option>
+                        <option value="256">256 bits</option>
+                    </select>
+                </div>
+                <div class="option-group password-options" style="display: none;">
+                    <label>Length:</label>
+                    <input type="range" id="password-length" min="8" max="128" value="32">
+                    <span id="password-length-value">32</span>
+                    <div class="password-settings">
+                        <label><input type="checkbox" id="include-uppercase" checked> Uppercase</label>
+                        <label><input type="checkbox" id="include-lowercase" checked> Lowercase</label>
+                        <label><input type="checkbox" id="include-numbers" checked> Numbers</label>
+                        <label><input type="checkbox" id="include-symbols" checked> Symbols</label>
+                    </div>
+                </div>
+            </div>
+
+            <div class="generate-section">
+                <button class="generate-btn" id="generate-btn">
+                    <span class="btn-text">Generate Keys</span>
+                    <div class="btn-loader"></div>
+                </button>
+            </div>
+
+            <div class="results-section" id="results-section" style="display: none;">
+                <div class="result-tabs">
+                    <button class="tab-btn active" data-tab="public">Public Key</button>
+                    <button class="tab-btn" data-tab="private">Private Key</button>
+                    <button class="tab-btn" data-tab="info">Key Info</button>
+                </div>
+                
+                <div class="result-content">
+                    <div class="tab-content active" id="public-tab">
+                        <div class="key-display">
+                            <div class="key-header">
+                                <h3>Public Key</h3>
+                                <button class="copy-btn" data-target="public-key">
+                                    <span>📋</span>
+                                </button>
+                            </div>
+                            <textarea id="public-key" readonly></textarea>
+                        </div>
+                    </div>
+                    
+                    <div class="tab-content" id="private-tab">
+                        <div class="key-display">
+                            <div class="key-header">
+                                <h3>Private Key</h3>
+                                <button class="copy-btn" data-target="private-key">
+                                    <span>📋</span>
+                                </button>
+                            </div>
+                            <textarea id="private-key" readonly></textarea>
+                        </div>
+                    </div>
+                    
+                    <div class="tab-content" id="info-tab">
+                        <div class="key-info" id="key-info">
+                            <!-- Key information will be populated here -->
+                        </div>
+                    </div>
+                </div>
+                
+                <div class="download-section">
+                    <button class="download-btn" id="download-public">
+                        <span>📥</span>
+                        Download Public Key
+                    </button>
+                    <button class="download-btn" id="download-private">
+                        <span>📥</span>
+                        Download Private Key
+                    </button>
+                </div>
+            </div>
+        </main>
+
+        <footer class="footer">
+            <p>🔒 All keys generated locally in your browser. No data leaves your device.</p>
+        </footer>
+    </div>
+
+    <script src="script.js"></script>
+<script defer src="https://static.cloudflareinsights.com/beacon.min.js/v8c78df7c7c0f484497ecbca7046644da1771523124516" integrity="sha512-8DS7rgIrAmghBFwoOTujcf6D9rXvH8xm8JQ1Ja01h9QX8EzXldiszufYa4IFfKdLUKTTrnSFXLDkUEOTrZQ8Qg==" data-cf-beacon='{"version":"2024.11.0","token":"4c6229722a6346bc8eb5cb0e5eae5d41","server_timing":{"name":{"cfCacheStatus":true,"cfEdge":true,"cfExtPri":true,"cfL4":true,"cfOrigin":true,"cfSpeedBrain":true},"location_startswith":null}}' crossorigin="anonymous"></script>
+</body>
+</html>
+
