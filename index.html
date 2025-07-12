@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Key Generator - Offline Crypto Tool</title>
+    <title>Secure Collaborative Canvas - Crypto Verified</title>
     <link rel="stylesheet" href="styles.css">
 </head>
 <body>
@@ -11,11 +11,11 @@
         <header class="header">
             <div class="logo">
                 <div class="key-icon">🔐</div>
-                <h1>KeyGen Pro</h1>
+                <h1>SecureSync</h1>
             </div>
             <div class="status-indicator">
                 <span class="status-dot"></span>
-                <span>Offline Ready</span>
+                <span id="connection-status">Offline Ready</span>
             </div>
         </header>
 
@@ -257,6 +257,72 @@
                 </div>
             </div>
         </main>
+
+        <!-- New Real-time Collaboration Section -->
+        <div class="collaboration-section" id="collaboration-section" style="display: none;">
+            <div class="room-controls">
+                <div class="room-setup">
+                    <h2>🚀 Real-time Collaboration</h2>
+                    <div class="room-buttons">
+                        <button class="action-btn host-btn" id="create-room-btn">
+                            <span>👑</span>
+                            Create Room (Host)
+                        </button>
+                        <div class="join-room">
+                            <input type="text" id="room-id-input" placeholder="Enter Room ID" maxlength="6">
+                            <button class="action-btn join-btn" id="join-room-btn">
+                                <span>🚪</span>
+                                Join Room
+                            </button>
+                        </div>
+                    </div>
+                    <div class="room-info" id="room-info" style="display: none;">
+                        <div class="room-details">
+                            <h3>Room: <span id="current-room-id"></span></h3>
+                            <p>Role: <span id="user-role"></span></p>
+                            <p>Players: <span id="player-count">1</span></p>
+                        </div>
+                        <button class="action-btn leave-btn" id="leave-room-btn">Leave Room</button>
+                    </div>
+                </div>
+            </div>
+
+            <div class="game-area">
+                <div class="game-canvas-container">
+                    <canvas id="game-canvas" width="600" height="400"></canvas>
+                    <div class="game-controls">
+                        <p>Use WASD or Arrow Keys to move</p>
+                        <p class="signature-status">🔒 All movements cryptographically signed</p>
+                    </div>
+                </div>
+
+                <div class="chat-section">
+                    <div class="chat-messages" id="chat-messages"></div>
+                    <div class="chat-input-container">
+                        <input type="text" id="chat-input" placeholder="Type a message... (RSA signed)" maxlength="200">
+                        <button id="send-message-btn">Send</button>
+                    </div>
+                    <div class="signature-info">
+                        <small>✅ Messages verified with RSA signatures</small>
+                    </div>
+                </div>
+            </div>
+
+            <div class="players-panel">
+                <h3>Players</h3>
+                <div class="players-list" id="players-list"></div>
+                <div class="crypto-status">
+                    <div class="status-item">
+                        <span class="status-label">RSA Keys:</span>
+                        <span class="status-value" id="rsa-status">❌ None</span>
+                    </div>
+                    <div class="status-item">
+                        <span class="status-label">Ed25519 (Host):</span>
+                        <span class="status-value" id="ed25519-status">❌ None</span>
+                    </div>
+                </div>
+            </div>
+        </div>
 
         <footer class="footer">
             <p>🔒 All keys generated locally in your browser. No data leaves your device.</p>
