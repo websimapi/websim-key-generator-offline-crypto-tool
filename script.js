@@ -5,11 +5,10 @@ class KeyGenerator {
         this.currentKeyData = null; // Store additional key data
         this.currentSignature = null; // Store the last signature for Ed25519
         
-        // New collaboration properties
-        this.room = null;
+        // Real-time collaboration properties
+        this.room = null; // WebsimSocket instance
         this.isHost = false;
         this.playerId = this.generatePlayerId();
-        this.players = new Map();
         this.gameState = {
             players: {},
             messages: []
@@ -20,6 +19,7 @@ class KeyGenerator {
         this.playerPosition = { x: 5, y: 5 };
         this.gridSize = 20;
         this.gameRunning = false;
+        this.roomId = null;
         
         this.initEventListeners();
         this.updatePasswordLength();
@@ -753,36 +753,55 @@ class KeyGenerator {
         }
     }
 
-    // New collaboration methods
+    // Real-time collaboration methods
     async createRoom() {
         if (!this.currentKeyPair || this.currentKeyType !== 'rsa') {
             alert('Please generate RSA keys first to create a room!');
             return;
         }
 
-        // Generate Ed25519 keys for host
         try {
+            // Initialize WebsimSocket
+            this.room = new WebsimSocket();
+            await this.room.initialize();
+            
+            // Generate Ed25519 keys for host
             this.hostKeys = await this.generateEd25519KeysForHost();
             
-            this.room = this.generateRoomId();
+            this.roomId = 'HOST'; // The room will auto-generate an ID
             this.isHost = true;
             this.gameRunning = true;
             
-            // Add self as host
-            this.players.set(this.playerId, {
-                id: this.playerId,
+            // Set up room state and presence
+            await this.setupRoomEventListeners();
+            
+            // Initialize room state with host keys
+            this.room.updateRoomState({
+                hostKeys: {
+                    publicKey: this.hostKeys.useNative ? 
+                        btoa(String.fromCharCode(...new Uint8Array(await window.crypto.subtle.exportKey("spki", this.hostKeys.keyPair.publicKey)))) :
+                        btoa(String.fromCharCode(...this.hostKeys.publicKey)),
+                    algorithm: 'Ed25519'
+                },
+                gameActive: true
+            });
+            
+            // Set initial presence
+            this.room.updatePresence({
+                playerId: this.playerId,
                 name: 'Host',
                 role: 'host',
                 position: { x: 5, y: 5 },
                 publicKey: await this.exportPublicKeyForSharing()
             });
             
+            this.playerPosition = { x: 5, y: 5 };
             this.updateRoomUI();
             this.updateCryptoStatus();
             this.drawGame();
             
-            console.log('Room created:', this.room);
         } catch (error) {
+            console.error('Failed to create room:', error);
             alert('Failed to create room: ' + error.message);
         }
     }
@@ -818,9 +837,9 @@ class KeyGenerator {
     }
 
     async joinRoom() {
-        const roomId = document.getElementById('room-id-input').value.trim().toUpperCase();
+        const roomInput = document.getElementById('room-id-input').value.trim();
         
-        if (!roomId) {
+        if (!roomInput) {
             alert('Please enter a room ID');
             return;
         }
@@ -830,50 +849,163 @@ class KeyGenerator {
             return;
         }
 
-        // Simulate joining room (in real implementation, this would be WebSocket)
-        this.room = roomId;
-        this.isHost = false;
-        this.gameRunning = true;
-        
-        // Add self as peer
-        this.players.set(this.playerId, {
-            id: this.playerId,
-            name: 'Player',
-            role: 'peer',
-            position: { x: 15, y: 5 },
-            publicKey: await this.exportPublicKeyForSharing()
+        try {
+            // Initialize WebsimSocket
+            this.room = new WebsimSocket();
+            await this.room.initialize();
+            
+            this.roomId = roomInput.toUpperCase();
+            this.isHost = false;
+            this.gameRunning = true;
+            
+            // Set up room event listeners
+            await this.setupRoomEventListeners();
+            
+            // Set initial presence
+            this.room.updatePresence({
+                playerId: this.playerId,
+                name: 'Player',
+                role: 'peer',
+                position: { x: 15, y: 5 },
+                publicKey: await this.exportPublicKeyForSharing()
+            });
+            
+            this.playerPosition = { x: 15, y: 5 };
+            this.updateRoomUI();
+            this.updateCryptoStatus();
+            this.drawGame();
+            
+        } catch (error) {
+            console.error('Failed to join room:', error);
+            alert('Failed to join room: ' + error.message);
+        }
+    }
+
+    async setupRoomEventListeners() {
+        // Subscribe to presence changes (player updates)
+        this.room.subscribePresence((presence) => {
+            this.updatePlayersFromPresence(presence);
+            this.drawGame();
         });
         
-        this.playerPosition = { x: 15, y: 5 };
+        // Subscribe to room state changes
+        this.room.subscribeRoomState((roomState) => {
+            if (roomState.hostKeys && !this.isHost) {
+                // Store host's Ed25519 public key for verification
+                this.hostPublicKey = roomState.hostKeys.publicKey;
+            }
+        });
         
-        this.updateRoomUI();
-        this.updateCryptoStatus();
-        this.drawGame();
+        // Subscribe to presence update requests (for movement validation)
+        this.room.subscribePresenceUpdateRequests(async (updateRequest, fromClientId) => {
+            if (this.isHost && updateRequest.type === 'movement') {
+                // Host validates and re-signs peer movements with Ed25519
+                const validatedMovement = await this.validateAndSignMovement(updateRequest, fromClientId);
+                if (validatedMovement) {
+                    // Broadcast the host-signed movement
+                    this.room.send({
+                        type: 'validatedMovement',
+                        data: validatedMovement,
+                        echo: true
+                    });
+                }
+            }
+        });
         
-        console.log('Joined room:', this.room);
+        // Handle incoming events
+        this.room.onmessage = (event) => {
+            this.handleRoomEvent(event.data);
+        };
+    }
+
+    updatePlayersFromPresence(presence) {
+        // Update local players list from room presence
+        Object.values(presence).forEach(playerData => {
+            if (playerData.playerId) {
+                this.gameState.players[playerData.playerId] = playerData;
+            }
+        });
+        this.updatePlayersList();
+    }
+
+    async handleRoomEvent(data) {
+        switch (data.type) {
+            case "connected":
+                console.log(`Player connected: ${data.username}`);
+                this.addSystemMessage(`${data.username} joined the room`);
+                break;
+                
+            case "disconnected":
+                console.log(`Player disconnected: ${data.username}`);
+                this.addSystemMessage(`${data.username} left the room`);
+                break;
+                
+            case "chatMessage":
+                await this.handleIncomingChatMessage(data);
+                break;
+                
+            case "validatedMovement":
+                await this.handleValidatedMovement(data.data);
+                break;
+                
+            default:
+                console.log("Received event:", data);
+        }
+    }
+
+    async handleIncomingChatMessage(data) {
+        // Verify the RSA signature of the message
+        const isVerified = await this.verifyMessageSignature(data);
+        this.displayChatMessage(data, isVerified);
+    }
+
+    async handleValidatedMovement(movementData) {
+        // Verify host's Ed25519 signature if we're a peer
+        if (!this.isHost && this.hostPublicKey) {
+            const isValid = await this.verifyHostSignature(movementData);
+            if (isValid) {
+                // Update player position
+                const playerId = movementData.originalRequest.playerId;
+                if (this.gameState.players[playerId]) {
+                    this.gameState.players[playerId].position = movementData.originalRequest.to;
+                    this.drawGame();
+                }
+            }
+        }
     }
 
     leaveRoom() {
-        this.room = null;
+        if (this.room) {
+            // Clean up room connection
+            this.room = null;
+        }
+        
+        this.roomId = null;
         this.isHost = false;
         this.gameRunning = false;
-        this.players.clear();
+        this.gameState.players = {};
         this.hostKeys = null;
+        this.hostPublicKey = null;
         
         document.getElementById('room-info').style.display = 'none';
         document.getElementById('chat-messages').innerHTML = '';
         document.getElementById('players-list').innerHTML = '';
+        document.getElementById('connection-status').textContent = 'Offline Ready';
         
         this.updateCryptoStatus();
         this.drawGame();
     }
 
     updateRoomUI() {
-        document.getElementById('current-room-id').textContent = this.room;
-        document.getElementById('user-role').textContent = this.isHost ? 'Host' : 'Peer';
-        document.getElementById('player-count').textContent = this.players.size;
-        document.getElementById('room-info').style.display = 'block';
-        document.getElementById('connection-status').textContent = `Connected to ${this.room}`;
+        if (this.room && this.room.peers) {
+            // Use the actual peer count from WebsimSocket
+            const peerCount = Object.keys(this.room.peers).length;
+            document.getElementById('current-room-id').textContent = this.roomId || 'Connected';
+            document.getElementById('user-role').textContent = this.isHost ? 'Host' : 'Peer';
+            document.getElementById('player-count').textContent = peerCount;
+            document.getElementById('room-info').style.display = 'block';
+            document.getElementById('connection-status').textContent = `Connected (${peerCount} players)`;
+        }
         
         this.updatePlayersList();
     }
@@ -882,20 +1014,27 @@ class KeyGenerator {
         const playersList = document.getElementById('players-list');
         playersList.innerHTML = '';
         
-        this.players.forEach(player => {
-            const playerDiv = document.createElement('div');
-            playerDiv.className = `player-item ${player.role}`;
-            playerDiv.innerHTML = `
-                <div>
-                    <div class="player-name">${player.name} ${player.id === this.playerId ? '(You)' : ''}</div>
-                    <div class="player-role">${player.role === 'host' ? '👑 Host' : '👤 Peer'}</div>
-                </div>
-                <div class="player-status">
-                    ${player.role === 'host' ? '🔑' : '🔐'}
-                </div>
-            `;
-            playersList.appendChild(playerDiv);
-        });
+        if (this.room && this.room.peers) {
+            // Show actual connected peers
+            Object.values(this.room.peers).forEach(peer => {
+                const playerDiv = document.createElement('div');
+                const isCurrentPlayer = peer.id === this.room.clientId;
+                const playerData = this.room.presence[peer.id];
+                const role = playerData?.role || 'peer';
+                
+                playerDiv.className = `player-item ${role}`;
+                playerDiv.innerHTML = `
+                    <div>
+                        <div class="player-name">${peer.username} ${isCurrentPlayer ? '(You)' : ''}</div>
+                        <div class="player-role">${role === 'host' ? '👑 Host' : '👤 Peer'}</div>
+                    </div>
+                    <div class="player-status">
+                        ${role === 'host' ? '🔑' : '🔐'}
+                    </div>
+                `;
+                playersList.appendChild(playerDiv);
+            });
+        }
     }
 
     updateCryptoStatus() {
@@ -921,7 +1060,7 @@ class KeyGenerator {
         const input = document.getElementById('chat-input');
         const message = input.value.trim();
         
-        if (!message || !this.currentKeyPair) return;
+        if (!message || !this.currentKeyPair || !this.room) return;
         
         try {
             // Sign the message with RSA
@@ -934,21 +1073,238 @@ class KeyGenerator {
             );
             
             const messageData = {
-                id: Date.now(),
+                type: 'chatMessage',
                 content: message,
-                sender: this.playerId,
-                senderName: this.players.get(this.playerId)?.name || 'Unknown',
+                sender: this.room.clientId,
+                senderName: this.room.peers[this.room.clientId]?.username || 'Unknown',
                 signature: btoa(String.fromCharCode(...new Uint8Array(signature))),
                 publicKey: await this.exportPublicKeyForSharing(),
-                timestamp: new Date().toISOString()
+                timestamp: new Date().toISOString(),
+                echo: true
             };
             
-            this.displayChatMessage(messageData, true);
+            // Send through WebsimSocket
+            this.room.send(messageData);
             input.value = '';
             
         } catch (error) {
             console.error('Failed to sign message:', error);
             alert('Failed to send message: ' + error.message);
+        }
+    }
+
+    addSystemMessage(text) {
+        const chatMessages = document.getElementById('chat-messages');
+        const messageDiv = document.createElement('div');
+        messageDiv.className = 'chat-message system';
+        messageDiv.innerHTML = `
+            <div class="message-content" style="color: #888; font-style: italic;">${text}</div>
+        `;
+        chatMessages.appendChild(messageDiv);
+        chatMessages.scrollTop = chatMessages.scrollHeight;
+    }
+
+    async handleMovement(event) {
+        if (!this.gameRunning || !this.room) return;
+        
+        let newX = this.playerPosition.x;
+        let newY = this.playerPosition.y;
+        
+        switch(event.key.toLowerCase()) {
+            case 'w':
+            case 'arrowup':
+                newY = Math.max(0, newY - 1);
+                break;
+            case 's':
+            case 'arrowdown':
+                newY = Math.min(19, newY + 1);
+                break;
+            case 'a':
+            case 'arrowleft':
+                newX = Math.max(0, newX - 1);
+                break;
+            case 'd':
+            case 'arrowright':
+                newX = Math.min(29, newX + 1);
+                break;
+            default:
+                return;
+        }
+        
+        // Create movement request
+        const moveData = {
+            playerId: this.room.clientId,
+            from: { ...this.playerPosition },
+            to: { x: newX, y: newY },
+            timestamp: Date.now()
+        };
+        
+        if (this.isHost) {
+            // Host can move directly and sign with Ed25519
+            const signedMove = await this.signMovementAsHost(moveData);
+            if (signedMove) {
+                this.playerPosition = { x: newX, y: newY };
+                
+                // Update presence
+                this.room.updatePresence({
+                    ...this.room.presence[this.room.clientId],
+                    position: { x: newX, y: newY }
+                });
+                
+                // Broadcast host-signed movement
+                this.room.send({
+                    type: 'validatedMovement',
+                    data: signedMove,
+                    echo: true
+                });
+            }
+        } else {
+            // Peer must get host validation
+            const signedMove = await this.signMovementAsPeer(moveData);
+            if (signedMove) {
+                // Request host validation
+                this.room.requestPresenceUpdate('host', {
+                    type: 'movement',
+                    ...signedMove
+                });
+            }
+        }
+    }
+
+    async signMovementAsHost(moveData) {
+        try {
+            const encoder = new TextEncoder();
+            const data = encoder.encode(JSON.stringify(moveData));
+            
+            if (this.hostKeys.useNative) {
+                const signature = await window.crypto.subtle.sign(
+                    "Ed25519",
+                    this.hostKeys.keyPair.privateKey,
+                    data
+                );
+                return {
+                    originalRequest: moveData,
+                    hostSignature: btoa(String.fromCharCode(...new Uint8Array(signature))),
+                    signedBy: 'host',
+                    algorithm: 'Ed25519'
+                };
+            } else {
+                const signature = await window.ed25519.sign(data, this.hostKeys.privateKey);
+                return {
+                    originalRequest: moveData,
+                    hostSignature: btoa(String.fromCharCode(...new Uint8Array(signature))),
+                    signedBy: 'host',
+                    algorithm: 'Ed25519'
+                };
+            }
+        } catch (error) {
+            console.error('Host movement signing failed:', error);
+            return null;
+        }
+    }
+
+    async signMovementAsPeer(moveData) {
+        try {
+            // Peer signs with RSA first
+            const encoder = new TextEncoder();
+            const data = encoder.encode(JSON.stringify(moveData));
+            const signature = await window.crypto.subtle.sign(
+                { name: "RSA-PSS", saltLength: 32 },
+                this.currentKeyPair.privateKey,
+                data
+            );
+            
+            return {
+                originalRequest: moveData,
+                peerSignature: btoa(String.fromCharCode(...new Uint8Array(signature))),
+                publicKey: await this.exportPublicKeyForSharing(),
+                signedBy: 'peer',
+                algorithm: 'RSA-PSS'
+            };
+        } catch (error) {
+            console.error('Peer movement signing failed:', error);
+            return null;
+        }
+    }
+
+    async validateAndSignMovement(moveRequest, fromClientId) {
+        try {
+            // Verify peer's RSA signature first
+            const isValidRSA = await this.verifyPeerMovementSignature(moveRequest);
+            if (!isValidRSA) {
+                console.error('Invalid peer signature for movement');
+                return null;
+            }
+            
+            // Host signs the validated movement with Ed25519
+            return await this.signMovementAsHost(moveRequest.originalRequest);
+            
+        } catch (error) {
+            console.error('Movement validation failed:', error);
+            return null;
+        }
+    }
+
+    async verifyPeerMovementSignature(moveRequest) {
+        try {
+            const publicKeyBuffer = Uint8Array.from(atob(moveRequest.publicKey), c => c.charCodeAt(0));
+            const publicKey = await window.crypto.subtle.importKey(
+                "spki",
+                publicKeyBuffer,
+                { name: "RSA-PSS", hash: "SHA-256" },
+                false,
+                ["verify"]
+            );
+            
+            const encoder = new TextEncoder();
+            const data = encoder.encode(JSON.stringify(moveRequest.originalRequest));
+            const signature = Uint8Array.from(atob(moveRequest.peerSignature), c => c.charCodeAt(0));
+            
+            return await window.crypto.subtle.verify(
+                { name: "RSA-PSS", saltLength: 32 },
+                publicKey,
+                signature,
+                data
+            );
+        } catch (error) {
+            console.error('Peer signature verification failed:', error);
+            return false;
+        }
+    }
+
+    async verifyHostSignature(movementData) {
+        try {
+            if (!this.hostPublicKey) return false;
+            
+            const publicKeyBuffer = Uint8Array.from(atob(this.hostPublicKey), c => c.charCodeAt(0));
+            const encoder = new TextEncoder();
+            const data = encoder.encode(JSON.stringify(movementData.originalRequest));
+            const signature = Uint8Array.from(atob(movementData.hostSignature), c => c.charCodeAt(0));
+            
+            // Try native WebCrypto first
+            try {
+                const publicKey = await window.crypto.subtle.importKey(
+                    "spki",
+                    publicKeyBuffer,
+                    { name: "Ed25519" },
+                    false,
+                    ["verify"]
+                );
+                
+                return await window.crypto.subtle.verify(
+                    "Ed25519",
+                    publicKey,
+                    signature,
+                    data
+                );
+            } catch (error) {
+                // Fallback to noble-ed25519
+                const publicKeyBytes = new Uint8Array(publicKeyBuffer);
+                return await window.ed25519.verify(signature, data, publicKeyBytes);
+            }
+        } catch (error) {
+            console.error('Host signature verification failed:', error);
+            return false;
         }
     }
 
@@ -1007,103 +1363,6 @@ class KeyGenerator {
         }
     }
 
-    async handleMovement(event) {
-        if (!this.gameRunning) return;
-        
-        let newX = this.playerPosition.x;
-        let newY = this.playerPosition.y;
-        
-        switch(event.key.toLowerCase()) {
-            case 'w':
-            case 'arrowup':
-                newY = Math.max(0, newY - 1);
-                break;
-            case 's':
-            case 'arrowdown':
-                newY = Math.min(19, newY + 1);
-                break;
-            case 'a':
-            case 'arrowleft':
-                newX = Math.max(0, newX - 1);
-                break;
-            case 'd':
-            case 'arrowright':
-                newX = Math.min(29, newX + 1);
-                break;
-            default:
-                return;
-        }
-        
-        // Sign the movement
-        const moveData = {
-            playerId: this.playerId,
-            from: { ...this.playerPosition },
-            to: { x: newX, y: newY },
-            timestamp: Date.now()
-        };
-        
-        const signedMove = await this.signMovement(moveData);
-        if (signedMove) {
-            this.playerPosition = { x: newX, y: newY };
-            this.players.get(this.playerId).position = { x: newX, y: newY };
-            this.drawGame();
-            
-            console.log('Signed movement:', signedMove);
-        }
-    }
-
-    async signMovement(moveData) {
-        try {
-            if (this.isHost && this.hostKeys) {
-                // Host signs with Ed25519
-                const encoder = new TextEncoder();
-                const data = encoder.encode(JSON.stringify(moveData));
-                
-                if (this.hostKeys.useNative) {
-                    const signature = await window.crypto.subtle.sign(
-                        "Ed25519",
-                        this.hostKeys.keyPair.privateKey,
-                        data
-                    );
-                    return {
-                        ...moveData,
-                        signature: btoa(String.fromCharCode(...new Uint8Array(signature))),
-                        signedBy: 'host',
-                        algorithm: 'Ed25519'
-                    };
-                } else {
-                    const signature = await window.ed25519.sign(data, this.hostKeys.privateKey);
-                    return {
-                        ...moveData,
-                        signature: btoa(String.fromCharCode(...new Uint8Array(signature))),
-                        signedBy: 'host',
-                        algorithm: 'Ed25519'
-                    };
-                }
-            } else {
-                // Peer signs with RSA, host would re-sign with Ed25519
-                const encoder = new TextEncoder();
-                const data = encoder.encode(JSON.stringify(moveData));
-                const signature = await window.crypto.subtle.sign(
-                    { name: "RSA-PSS", saltLength: 32 },
-                    this.currentKeyPair.privateKey,
-                    data
-                );
-                
-                return {
-                    ...moveData,
-                    signature: btoa(String.fromCharCode(...new Uint8Array(signature))),
-                    signedBy: 'peer',
-                    algorithm: 'RSA-PSS',
-                    needsHostSignature: true
-                };
-            }
-        } catch (error) {
-            console.error('Movement signing failed:', error);
-            return null;
-        }
-    }
-
     drawGame() {
         if (!this.ctx) return;
         
@@ -1127,31 +1386,36 @@ class KeyGenerator {
             this.ctx.stroke();
         }
         
-        // Draw players
-        this.players.forEach(player => {
-            const x = player.position.x * this.gridSize + this.gridSize / 2;
-            const y = player.position.y * this.gridSize + this.gridSize / 2;
-            
-            // Player circle
-            this.ctx.fillStyle = player.role === 'host' ? '#ff6b35' : '#00d4ff';
-            this.ctx.beginPath();
-            this.ctx.arc(x, y, this.gridSize / 3, 0, 2 * Math.PI);
-            this.ctx.fill();
-            
-            // Player border
-            this.ctx.strokeStyle = '#ffffff';
-            this.ctx.lineWidth = 2;
-            this.ctx.stroke();
-            
-            // Player label
-            this.ctx.fillStyle = '#ffffff';
-            this.ctx.font = '10px Arial';
-            this.ctx.textAlign = 'center';
-            this.ctx.fillText(
-                player.id === this.playerId ? 'You' : player.role,
-                x, y - this.gridSize / 2 - 5
-            );
-        });
+        // Draw players from room presence
+        if (this.room && this.room.presence) {
+            Object.values(this.room.presence).forEach(playerData => {
+                if (playerData.position) {
+                    const x = playerData.position.x * this.gridSize + this.gridSize / 2;
+                    const y = playerData.position.y * this.gridSize + this.gridSize / 2;
+                    
+                    // Player circle
+                    this.ctx.fillStyle = playerData.role === 'host' ? '#ff6b35' : '#00d4ff';
+                    this.ctx.beginPath();
+                    this.ctx.arc(x, y, this.gridSize / 3, 0, 2 * Math.PI);
+                    this.ctx.fill();
+                    
+                    // Player border
+                    this.ctx.strokeStyle = '#ffffff';
+                    this.ctx.lineWidth = 2;
+                    this.ctx.stroke();
+                    
+                    // Player label
+                    this.ctx.fillStyle = '#ffffff';
+                    this.ctx.font = '10px Arial';
+                    this.ctx.textAlign = 'center';
+                    const isCurrentPlayer = playerData.playerId === this.room.clientId;
+                    this.ctx.fillText(
+                        isCurrentPlayer ? 'You' : playerData.role,
+                        x, y - this.gridSize / 2 - 5
+                    );
+                }
+            });
+        }
         
         // Draw signature indicator
         if (this.gameRunning) {
